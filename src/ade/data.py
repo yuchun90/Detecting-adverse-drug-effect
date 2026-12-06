@@ -6,6 +6,8 @@ from pathlib import Path
 import pandas as pd
 
 RAW_DIR = Path("data/raw")
+POS_FILE = "DRUG-AE.rel"
+NEG_FILE = "ADE-NEG.txt"
 
 def read_positive_relations(path: Path) -> pd.DataFrame:
     """DRUG-AE.rel: one row per drug-AE relation (a sentence may appear many times)."""
@@ -49,8 +51,8 @@ def make_id(pmid: str, text: str) -> str:
 
 def build_sentence_table(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     """Return one row per sentence: id, pmid, text, drugs, effects, label (1=ADR)."""
-    pos = read_positive_relations(raw_dir / "DRUG-AE.rel")
-    neg = read_negatives(raw_dir / "ADE-NEG.txt")
+    pos = read_positive_relations(raw_dir / POS_FILE)
+    neg = read_negatives(raw_dir / NEG_FILE)
 
     pos = (
         pos.groupby(["pmid", "text"], sort=False)
