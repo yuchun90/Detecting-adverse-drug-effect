@@ -9,9 +9,9 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-from ade.data import NEG_FILE, POS_FILE, RAW_DIR, build_sentence_table
+from ade.config import DataConfig
+from ade.data import NEG_FILE, POS_FILE, build_sentence_table
 
-PROCESSED_DIR = Path("data/processed")
 SPLITS = ("train", "val", "test")
 
 
@@ -76,18 +76,13 @@ def git_commit() -> str | None:
         return None
 
 
-def prepare(
-    raw_dir: Path = RAW_DIR,
-    out_dir: Path = PROCESSED_DIR,
-    seed: int = 42,
-    test_size: float = 0.2,
-    val_size: float = 0.1,
-) -> dict:
+def prepare(cfg: DataConfig) -> dict:
     """Read -> one row per sentence -> split -> leakage check -> save parquet -> write manifest."""
-    df = build_sentence_table(raw_dir)
-    split = grouped_split(df, test_size=test_size, val_size=val_size, seed=seed)
+    df = build_sentence_table(cfg.raw_dir)
+    split = grouped_split(df, test_size=cfg.test_size, val_size=cfg.val_size, seed=cfg.seed)
     check_no_leakage(df, split)
 
+    out_dir = cfg.processed_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     stats = {}
     for s in SPLITS:
@@ -105,8 +100,8 @@ def prepare(
     manifest = {
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
-        "params": {"seed": seed, "test_size": test_size, "val_size": val_size},
-        "raw_sha256": {name: sha256_file(raw_dir / name) for name in (POS_FILE, NEG_FILE)},
+        "config": cfg.model_dump(mode="json"),
+        "raw_sha256": {name: sha256_file(cfg.raw_dir / name) for name in (POS_FILE, NEG_FILE)},
         "n_total": int(len(df)),
         "splits": stats,
     }
@@ -114,6 +109,3 @@ def prepare(
     print(f"[manifest] {out_dir / 'manifest.json'}")
     return manifest
 
-
-if __name__ == "__main__":
-    prepare()
