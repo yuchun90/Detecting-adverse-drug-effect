@@ -13,7 +13,7 @@ def write_configs(tmp_path, raw_dir):
     )
     (cfg_dir / "tfidf.yaml").write_text(
         "inherit: base.yaml\n"
-        f"run:\n  name: t\n  runs_dir: {tmp_path / 'runs'}\n"
+        f"run:\n  name: t\n  runs_dir: {tmp_path / 'runs'}\n  bootstrap_reps: 50\n"
         "tfidf:\n  min_df: 1\n"
     )
     return cfg_dir
@@ -38,7 +38,8 @@ def test_train_writes_a_complete_run(fake_raw, tmp_path):
     ]:
         assert (run / name).exists(), name
     metrics = json.loads((run / "metrics.json").read_text())
-    assert metrics["test"]["f1"] > 0.9  # the samples are easy to separate
+    assert metrics["test"]["fixed"]["f1"] > 0.9  # the samples are easy to separate
+    assert "ci95" in metrics["test"]["val_tuned"]
 
 
 def test_train_refuses_data_made_with_another_config(fake_raw, tmp_path):

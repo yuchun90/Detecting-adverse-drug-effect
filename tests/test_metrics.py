@@ -1,6 +1,7 @@
+import numpy as np
 import pytest
 
-from ade.metrics import classification_metrics
+from ade.metrics import best_f1_threshold, bootstrap_ci, classification_metrics
 
 
 def test_known_confusion_matrix():
@@ -18,3 +19,35 @@ def test_no_positive_predictions_gives_zero_not_nan():
     m = classification_metrics([1, 0], [0, 0])
     assert m["precision"] == 0.0
     assert m["f1"] == 0.0
+
+
+def test_bootstrap_ci_contains_point_estimate_and_is_reproducible():
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 400)
+    pred = np.where(rng.random(400) < 0.85, y, 1 - y)
+    groups = np.repeat(np.arange(100), 4)
+    ci = bootstrap_ci(y, pred, groups, reps=300, seed=0)
+    f1 = classification_metrics(y, pred)["f1"]
+    assert ci["f1"][0] <= f1 <= ci["f1"][1]
+    assert ci == bootstrap_ci(y, pred, groups, reps=300, seed=0)
+
+
+def test_correlated_groups_give_a_wider_interval():
+    rng = np.random.default_rng(1)
+    y = rng.integers(0, 2, 100)
+    pred = np.where(rng.random(100) < 0.8, y, 1 - y)
+    y4, pred4 = np.repeat(y, 4), np.repeat(pred, 4)  # copy each sentence 4 times
+
+    clustered = bootstrap_ci(y4, pred4, np.repeat(np.arange(100), 4), reps=500, seed=0)
+    naive = bootstrap_ci(y4, pred4, np.arange(400), reps=500, seed=0)
+
+    width = lambda ci: ci["f1"][1] - ci["f1"][0]  # noqa: E731
+    assert width(clustered) > 1.5 * width(naive)
+
+
+def test_val_tuned_threshold_is_at_least_as_good_as_default():
+    y = np.array([0, 0, 0, 1, 1, 1])
+    prob = np.array([0.1, 0.2, 0.35, 0.3, 0.8, 0.9])
+    t = best_f1_threshold(y, prob)
+    f1 = lambda th: classification_metrics(y, (prob >= th).astype(int))["f1"]  # noqa: E731
+    assert f1(t) >= f1(0.5)

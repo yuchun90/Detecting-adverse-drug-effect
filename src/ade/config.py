@@ -40,6 +40,8 @@ class RunConfig(BaseModel):
     name: str
     runs_dir: Path = Path("../runs")
     threshold: float = Field(0.5, gt=0, lt=1)
+    tune_threshold: bool = True
+    bootstrap_reps: int = Field(1000, ge=0)
 
 
 class Config(BaseModel):

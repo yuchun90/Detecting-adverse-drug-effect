@@ -8,7 +8,7 @@ import pandas as pd
 import yaml
 
 from ade.config import Config
-from ade.metrics import classification_metrics
+from ade.metrics import best_f1_threshold, bootstrap_ci, classification_metrics
 from ade.models.tfidf import TfidfLR
 from ade.prepare import load_splits
 from ade.provenance import environment
@@ -43,16 +43,33 @@ def train(cfg: Config) -> Path:
     model.fit(splits["train"])
     model.save(run_dir / "model.joblib")
 
-    metrics = {"name": cfg.run.name, "threshold": cfg.run.threshold}
+    # Keep every sentence's probability
+    probs = {}
     for s in ("val", "test"):
         df = splits[s]
-        prob = model.predict_proba(df)
-        pred = (prob >= cfg.run.threshold).astype(int)
-        preds = pd.DataFrame(
-            {"id": df.id, "pmid": df.pmid, "label": df.label, "prob": prob, "pred": pred}
-        )
-        preds.to_parquet(run_dir / f"predictions_{s}.parquet", index=False)
-        metrics[s] = classification_metrics(df.label, pred)
+        probs[s] = model.predict_proba(df)
+        pred = (probs[s] >= cfg.run.threshold).astype(int)
+        pd.DataFrame(
+            {"id": df.id, "pmid": df.pmid, "label": df.label, "prob": probs[s], "pred": pred}
+        ).to_parquet(run_dir / f"predictions_{s}.parquet", index=False)
+
+    # Thresholds: the fixed one, and one chosen by looking at val ONLY
+    thresholds = {"fixed": cfg.run.threshold}
+    if cfg.run.tune_threshold:
+        thresholds["val_tuned"] = best_f1_threshold(splits["val"].label, probs["val"])
+
+    # Score with every threshold; add confidence intervals on test
+    metrics = {"name": cfg.run.name, "thresholds": thresholds, "val": {}, "test": {}}
+    for s in ("val", "test"):
+        df = splits[s]
+        for name, t in thresholds.items():
+            pred = (probs[s] >= t).astype(int)
+            m = classification_metrics(df.label, pred)
+            if s == "test" and cfg.run.bootstrap_reps > 0:
+                m["ci95"] = bootstrap_ci(
+                    df.label, pred, df.pmid, reps=cfg.run.bootstrap_reps, seed=cfg.data.seed
+                )
+            metrics[s][name] = m
 
     env = {
         **environment(),
@@ -62,7 +79,8 @@ def train(cfg: Config) -> Path:
     (run_dir / "env.json").write_text(json.dumps(env, indent=2))
     (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2))
 
-    v = metrics["val"]
-    print(f"[{cfg.run.name}] val  P={v['precision']:.3f}  R={v['recall']:.3f}  F1={v['f1']:.3f}")
+    for name, t in thresholds.items():
+        v = metrics["val"][name]
+        print(f"[{cfg.run.name}] val  threshold={t:.3f} ({name})  F1={v['f1']:.3f}")
     print(f"[run] {run_dir}")
     return run_dir
