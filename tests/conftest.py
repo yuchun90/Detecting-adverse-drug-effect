@@ -1,10 +1,13 @@
-"""Same format as the real ADE-Corpus-V2, but every line is deliberately designed."""
+"""Shared test samples.
+
+Same format as the real ADE-Corpus-V2, but every line is deliberately designed.
+"""
 
 from pathlib import Path
 
 import pytest
 
-N_PMIDS = 30 
+N_PMIDS = 30
 # 120 * 0.8 = 96, make sure one positive sentence exist in the 10 fold of the rest data,
 # or the stratifiedkfold will occur an error.
 

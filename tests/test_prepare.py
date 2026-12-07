@@ -32,7 +32,7 @@ def test_split_is_reproducible(fake_raw):
 
 def test_leakage_check_catches_a_leak():
     df = pd.DataFrame({"pmid": ["A", "A", "B"], "label": [1, 0, 0]})
-    split = pd.Series(["train", "test", "val"])   # PMID A is in both train and test
+    split = pd.Series(["train", "test", "val"])  # PMID A is in both train and test
     with pytest.raises(AssertionError, match="A"):
         check_no_leakage(df, split)
 

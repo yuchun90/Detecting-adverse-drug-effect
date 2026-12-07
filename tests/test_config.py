@@ -16,7 +16,7 @@ def test_paths_are_relative_to_the_config_file(tmp_path, monkeypatch):
         tmp_path / "configs" / "c.yaml",
         "data:\n  raw_dir: ../data/raw\n  processed_dir: ../data/processed\n",
     )
-    monkeypatch.chdir("/")   # pretend we run from a completely different folder
+    monkeypatch.chdir("/")  # pretend we run from a completely different folder
     cfg = load_config(cfg_path)
     assert cfg.data.raw_dir == (tmp_path / "data" / "raw").resolve()
 

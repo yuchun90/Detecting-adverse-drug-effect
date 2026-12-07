@@ -45,6 +45,7 @@ def check_no_leakage(df: pd.DataFrame, split: pd.Series) -> None:
 
 # manifest
 
+
 def sha256_file(path: Path) -> str:
     """Reads 1 MB at a time, so even huge files never fill memory."""
     h = hashlib.sha256()
@@ -108,4 +109,3 @@ def prepare(cfg: DataConfig) -> dict:
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     print(f"[manifest] {out_dir / 'manifest.json'}")
     return manifest
-

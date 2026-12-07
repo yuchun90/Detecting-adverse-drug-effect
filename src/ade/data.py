@@ -9,6 +9,7 @@ RAW_DIR = Path("data/raw")
 POS_FILE = "DRUG-AE.rel"
 NEG_FILE = "ADE-NEG.txt"
 
+
 def read_positive_relations(path: Path) -> pd.DataFrame:
     """DRUG-AE.rel: one row per drug-AE relation (a sentence may appear many times)."""
     rows = []
@@ -44,6 +45,7 @@ def read_negatives(path: Path) -> pd.DataFrame:
 
 # one row per sentence
 
+
 def make_id(pmid: str, text: str) -> str:
     """Compute a stable ID from PMID + sentence."""
     return hashlib.sha1(f"{pmid}\t{text}".encode()).hexdigest()[:12]
@@ -70,7 +72,7 @@ def build_sentence_table(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     neg["effects"] = ""
 
     df = pd.concat([pos, neg], ignore_index=True)
-    df.insert(0, "id", [make_id(p, t) for p, t in zip(df.pmid, df.text)])
+    df.insert(0, "id", [make_id(p, t) for p, t in zip(df.pmid, df.text, strict=True)])
     return df
 
 
