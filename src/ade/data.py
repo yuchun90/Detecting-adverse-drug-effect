@@ -19,7 +19,7 @@ def read_positive_relations(path: Path) -> pd.DataFrame:
                 continue
             fields = line.split("|")
             if len(fields) < 8:
-                raise ValueError(f"Malformed line: {line[:80]!r}")
+                raise ValueError(f"Expected at least 8 fields, got {len(fields)}: {line[:80]!r}")
             pmid = fields[0]
             text = "|".join(fields[1:-6])
             effect, drug = fields[-6], fields[-3]
