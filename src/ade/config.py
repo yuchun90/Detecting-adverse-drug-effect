@@ -1,6 +1,7 @@
 """Load and validate YAML config files."""
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,12 +19,57 @@ class DataConfig(BaseModel):
     val_size: float = Field(0.1, gt=0, lt=1)
 
 
+class TfidfConfig(BaseModel):
+    """Settings for TF-IDF + Logistic Regression."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ngram_max: int = Field(2, ge=1)
+    min_df: int = Field(2, ge=1)
+    max_features: int | None = 50_000
+    sublinear_tf: bool = True
+    C: float = Field(1.0, gt=0)
+    class_weight: Literal["balanced"] | None = "balanced"
+
+
+class RunConfig(BaseModel):
+    """One experiment: its name, where results go, and the decision threshold."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    runs_dir: Path = Path("../runs")
+    threshold: float = Field(0.5, gt=0, lt=1)
+
+
 class Config(BaseModel):
-    """The whole config file. Model settings will be added here later."""
+    """The whole config file. The run and model sections are only needed for training."""
 
     model_config = ConfigDict(extra="forbid")
 
     data: DataConfig
+    run: RunConfig | None = None
+    tfidf: TfidfConfig | None = None
+
+
+def deep_merge(base: dict, override: dict) -> dict:
+    """Lay override on top of base; where both sides are dicts, merge one level deeper."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def read_yaml_with_inherit(path: Path) -> dict:
+    """Read YAML; if it has `inherit: parent.yaml`, read the parent first, then lay this on top."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    parent = raw.pop("inherit", None)
+    if parent is None:
+        return raw
+    return deep_merge(read_yaml_with_inherit(path.parent / parent), raw)
 
 
 def apply_overrides(raw: dict, overrides: list[str]) -> dict:
@@ -41,13 +87,15 @@ def apply_overrides(raw: dict, overrides: list[str]) -> dict:
 
 
 def load_config(path: str | Path, overrides: list[str] | None = None) -> Config:
-    """Read the file -> apply overrides -> validate -> turn relative paths into absolute ones."""
+    """Read (with inheritance) -> apply overrides -> validate -> make relative paths absolute."""
     path = Path(path).resolve()
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw = read_yaml_with_inherit(path)
     raw = apply_overrides(raw, overrides or [])
     cfg = Config.model_validate(raw)
 
     base = path.parent
     cfg.data.raw_dir = (base / cfg.data.raw_dir).resolve()
     cfg.data.processed_dir = (base / cfg.data.processed_dir).resolve()
+    if cfg.run is not None:
+        cfg.run.runs_dir = (base / cfg.run.runs_dir).resolve()
     return cfg

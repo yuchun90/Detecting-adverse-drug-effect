@@ -1,16 +1,14 @@
 """Split into train/val/test, check for PMID leakage, save as parquet, and write a manifest."""
 
-import hashlib
 import json
-import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
 from ade.config import DataConfig
 from ade.data import NEG_FILE, POS_FILE, build_sentence_table
+from ade.provenance import git_commit, ids_fingerprint, sha256_file
 
 SPLITS = ("train", "val", "test")
 
@@ -41,40 +39,6 @@ def check_no_leakage(df: pd.DataFrame, split: pd.Series) -> None:
     for a, b in [("train", "val"), ("train", "test"), ("val", "test")]:
         overlap = pmids[a] & pmids[b]
         assert not overlap, f"PMIDs found in both {a} and {b}: {sorted(overlap)[:5]}"
-
-
-# manifest
-
-
-def sha256_file(path: Path) -> str:
-    """Reads 1 MB at a time, so even huge files never fill memory."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(1024 * 1024)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def ids_fingerprint(ids) -> str:
-    """Fingerprint a set of IDs, independent of their order."""
-    return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
-
-
-def git_commit() -> str | None:
-    """Current commit of the code; append -dirty if there are uncommitted changes."""
-    try:
-        sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        changes = subprocess.run(
-            ["git", "status", "--porcelain"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        return sha + ("-dirty" if changes else "")
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
 
 
 def prepare(cfg: DataConfig) -> dict:
@@ -109,3 +73,18 @@ def prepare(cfg: DataConfig) -> dict:
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     print(f"[manifest] {out_dir / 'manifest.json'}")
     return manifest
+
+
+def load_splits(cfg: DataConfig) -> tuple[dict[str, pd.DataFrame], dict]:
+    """Load the saved splits; refuse if they were not made with this config."""
+    manifest_path = cfg.processed_dir / "manifest.json"
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"{manifest_path} not found. Run `ade prepare` first.")
+    manifest = json.loads(manifest_path.read_text())
+    if manifest["config"] != cfg.model_dump(mode="json"):
+        raise ValueError(
+            "Data in processed_dir was made with a different data config. "
+            "Run `ade prepare` with this config first."
+        )
+    splits = {s: pd.read_parquet(cfg.processed_dir / f"{s}.parquet") for s in SPLITS}
+    return splits, manifest

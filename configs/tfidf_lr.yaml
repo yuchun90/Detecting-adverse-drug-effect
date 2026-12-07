@@ -1,0 +1,15 @@
+# TF-IDF + Logistic Regression baseline. Data settings come from base.yaml.
+inherit: base.yaml
+
+run:
+  name: tfidf_lr
+  runs_dir: ../runs
+  threshold: 0.5
+
+tfidf:
+  ngram_max: 2
+  min_df: 2
+  max_features: 50000
+  sublinear_tf: true
+  C: 1.0
+  class_weight: balanced

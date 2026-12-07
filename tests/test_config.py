@@ -46,3 +46,11 @@ def test_cli_prepare_runs_end_to_end(fake_raw, tmp_path):
     )
     main(["prepare", str(cfg_path)])
     assert (out / "manifest.json").exists()
+
+
+def test_inherit_merges_nested_sections(tmp_path):
+    write_config(tmp_path / "base.yaml", "data:\n  raw_dir: r\n  processed_dir: p\n  seed: 1\n")
+    child = write_config(tmp_path / "child.yaml", "inherit: base.yaml\ndata:\n  seed: 7\n")
+    cfg = load_config(child)
+    assert cfg.data.seed == 7  # the child overrides the parent
+    assert cfg.data.raw_dir == (tmp_path / "r").resolve()  # the parent's other fields survive
