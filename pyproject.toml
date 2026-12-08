@@ -20,6 +20,7 @@ ade = "ade.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
+encoder = ["torch>=2.2", "transformers>=4.48"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

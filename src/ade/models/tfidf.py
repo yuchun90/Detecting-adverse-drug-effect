@@ -39,12 +39,13 @@ class TfidfLR:
             ]
         )
 
-    def fit(self, train: pd.DataFrame) -> None:
+    def fit(self, train: pd.DataFrame, val: pd.DataFrame) -> None:
+        """val is unused here, but every model shares the same interface."""
         self.pipe.fit(train.text, train.label)
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
         """Probability (0 to 1) that each sentence describes an ADR."""
         return self.pipe.predict_proba(df.text)[:, 1]
 
-    def save(self, path: Path) -> None:
-        joblib.dump(self.pipe, path)
+    def save(self, run_dir: Path) -> None:
+        joblib.dump(self.pipe, run_dir / "model.joblib")

@@ -32,6 +32,22 @@ class TfidfConfig(BaseModel):
     class_weight: Literal["balanced"] | None = "balanced"
 
 
+class EncoderConfig(BaseModel):
+    """Settings for fine-tuning a Hugging Face encoder (e.g. PubMedBERT)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_name: str
+    max_length: int = Field(128, ge=8)
+    lr: float = Field(2e-5, gt=0)
+    weight_decay: float = Field(0.01, ge=0)
+    epochs: int = Field(4, ge=1)
+    batch_size: int = Field(32, ge=1)
+    eval_batch_size: int = Field(128, ge=1)
+    warmup_ratio: float = Field(0.1, ge=0, lt=1)
+    patience: int = Field(2, ge=1)
+
+
 class RunConfig(BaseModel):
     """One experiment: its name, where results go, and the decision threshold."""
 
@@ -52,6 +68,7 @@ class Config(BaseModel):
     data: DataConfig
     run: RunConfig | None = None
     tfidf: TfidfConfig | None = None
+    encoder: EncoderConfig | None = None
 
 
 def deep_merge(base: dict, override: dict) -> dict:

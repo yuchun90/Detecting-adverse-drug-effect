@@ -26,7 +26,11 @@ def build_model(cfg: Config):
     """Build the model whose section is present in the config."""
     if cfg.tfidf is not None:
         return TfidfLR(cfg.tfidf, seed=cfg.data.seed)
-    raise ValueError("No model section found in config (for example `tfidf:`).")
+    if cfg.encoder is not None:
+        from ade.models.encoder import EncoderClassifier  # import torch only when needed
+
+        return EncoderClassifier(cfg.encoder, seed=cfg.data.seed)
+    raise ValueError("No model section found in config.")
 
 
 def train(cfg: Config) -> Path:
@@ -40,8 +44,10 @@ def train(cfg: Config) -> Path:
     )
 
     model = build_model(cfg)
-    model.fit(splits["train"])
-    model.save(run_dir / "model.joblib")
+    model.fit(splits["train"], splits["val"])
+    model.save(run_dir)
+    if getattr(model, "history", None):
+        (run_dir / "train_history.json").write_text(json.dumps(model.history, indent=2))
 
     # Keep every sentence's probability
     probs = {}

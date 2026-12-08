@@ -1,0 +1,14 @@
+# Fine-tune PubMedBERT. Data settings come from base.yaml.
+inherit: base.yaml
+
+run:
+  name: pubmedbert
+  runs_dir: ../runs
+
+encoder:
+  model_name: microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext
+  max_length: 128
+  lr: 2.0e-5
+  epochs: 4
+  batch_size: 32
+  patience: 2
