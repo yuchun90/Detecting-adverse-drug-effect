@@ -83,7 +83,7 @@ class EncoderClassifier:
         for epoch in range(1, cfg.epochs + 1):
             self.model.train()
             total_loss = 0.0
-            for batch in loader:
+            for step, batch in enumerate(loader, 1):
                 batch = {k: v.to(self.device) for k, v in batch.items()}
                 labels = batch.pop("labels")
                 with torch.autocast(self.device.type, dtype=torch.float16, enabled=use_amp):
@@ -98,6 +98,9 @@ class EncoderClassifier:
                 scaler.update()
                 scheduler.step()
                 total_loss += loss.item()
+
+                if step % 50 == 0:
+                    print(f"  epoch {epoch}  step {step}/{len(loader)}  loss={loss.item():.4f}")
 
             val_prob = self.predict_proba(val)
             val_f1 = classification_metrics(val.label, (val_prob >= 0.5).astype(int))["f1"]
