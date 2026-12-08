@@ -33,4 +33,4 @@ jobs:
           ruff format --check src tests
 
       - name: Run tests
-        run: pytest -v
+        run: pytest -v -rs
