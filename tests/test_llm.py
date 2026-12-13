@@ -100,6 +100,54 @@ def test_unparsable_answers_are_counted(tmp_path):
     assert clf.usage["unparsed"] == 3
 
 
+class FakeAPIError(Exception):
+    """Mimics the openai package's errors, which carry a status_code."""
+
+    def __init__(self, status_code):
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
+
+
+def test_payment_error_stops_immediately(tmp_path):
+    attempts = {"n": 0}
+
+    def no_credit(messages):
+        attempts["n"] += 1
+        raise FakeAPIError(402)
+
+    clf = LLMClassifier(make_cfg(tmp_path), complete=no_credit)
+    with pytest.raises(RuntimeError, match="402"):
+        clf.predict_proba(SENTENCES)
+    assert attempts["n"] == 1  # no retry, and no next sentence either
+
+
+def test_bad_request_is_not_retried(tmp_path):
+    attempts = {"n": 0}
+
+    def bad_request(messages):
+        attempts["n"] += 1
+        raise FakeAPIError(400)
+
+    clf = LLMClassifier(make_cfg(tmp_path), complete=bad_request)
+    assert clf.predict_proba(SENTENCES.iloc[:1]).tolist() == [0.0]
+    assert attempts["n"] == 1
+    assert clf.usage["errors"] == 1
+
+
+def test_served_models_are_counted_on_every_path(tmp_path):
+    def answer(messages):
+        return {**fake_answer(messages), "model": "served-model"}
+
+    first = LLMClassifier(make_cfg(tmp_path), complete=answer)
+    first._ask("Drug caused rash.")  # new API call
+    assert first.served_models == {"served-model": 1}
+
+    again = LLMClassifier(make_cfg(tmp_path), complete=answer)
+    again._ask("Drug caused rash.")  # from the cache
+    assert again.usage["cache_hits"] == 1
+    assert again.served_models == {"served-model": 1}
+
+
 def test_llm_runs_through_ade_train(fake_raw, tmp_path, monkeypatch):
     monkeypatch.setattr("ade.models.llm.openai_complete", lambda cfg: fake_answer)
     raw_dir, _ = fake_raw

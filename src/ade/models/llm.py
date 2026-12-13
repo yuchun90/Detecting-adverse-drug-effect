@@ -14,6 +14,9 @@ import pandas as pd
 
 from ade.config import LLMConfig
 
+FATAL = {401, 402, 403, 404}
+RETRYABLE = {408, 429, 500, 502, 503, 504}
+
 
 def parse_label(text: str) -> int | None:
     """Find ADR (1) or NON_ADR (0) in the model's answer; None if neither is found."""
@@ -68,6 +71,7 @@ def openai_complete(cfg: LLMConfig):
             "text": resp.choices[0].message.content or "",
             "input_tokens": getattr(usage, "prompt_tokens", 0) or 0,
             "output_tokens": getattr(usage, "completion_tokens", 0) or 0,
+            "model": getattr(resp, "model", None),  # the model that actually answered
         }
 
     return complete
@@ -90,6 +94,7 @@ class LLMClassifier:
             "input_tokens": 0,
             "output_tokens": 0,
         }
+        self.served_models: dict[str, int] = {}  # model that answered -> sentences (incl. cache)
 
     def _key(self, text: str) -> str:
         """Cache key: model, server, parameters, prompt, sentence. Any change = a new question."""
@@ -97,11 +102,16 @@ class LLMClassifier:
         parts = [c.model, c.base_url, c.temperature, c.reasoning_effort, self.prompt_sha, text]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
+    def _count_model(self, result: dict) -> None:
+        name = str(result.get("model"))
+        self.served_models[name] = self.served_models.get(name, 0) + 1
+
     def _ask(self, text: str) -> dict | None:
         key = self._key(text)
         hit = self.cache.get(key)
         if hit is not None:
             self.usage["cache_hits"] += 1
+            self._count_model(hit)
             return hit
 
         if self._complete is None:
@@ -116,7 +126,12 @@ class LLMClassifier:
                 result = self._complete(messages)
                 break
             except Exception as e:
-                if attempt == self.cfg.max_retries:
+                status = getattr(e, "status_code", None)
+                if status in FATAL:
+                    raise RuntimeError(f"LLM API refused the request (HTTP {status}): {e}") from e
+                if attempt == self.cfg.max_retries or (
+                    status is not None and status not in RETRYABLE
+                ):
                     print(f"[llm] giving up after {attempt + 1} tries: {type(e).__name__}: {e}")
                     self.usage["errors"] += 1
                     return None
@@ -127,6 +142,7 @@ class LLMClassifier:
         self.usage["input_tokens"] += result["input_tokens"]
         self.usage["output_tokens"] += result["output_tokens"]
         self.cache.put(key, result)
+        self._count_model(result)
         return result
 
     def fit(self, train: pd.DataFrame, val: pd.DataFrame) -> None:
@@ -150,5 +166,9 @@ class LLMClassifier:
 
     def save(self, run_dir: Path) -> None:
         (run_dir / "prompt.txt").write_text(self.prompt, encoding="utf-8")
-        summary = {**self.usage, "prompt_sha256_12": self.prompt_sha}
+        summary = {
+            **self.usage,
+            "served_models": self.served_models,
+            "prompt_sha256_12": self.prompt_sha,
+        }
         (run_dir / "llm_usage.json").write_text(json.dumps(summary, indent=2))
