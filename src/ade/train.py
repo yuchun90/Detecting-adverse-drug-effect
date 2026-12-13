@@ -30,6 +30,11 @@ def build_model(cfg: Config):
         from ade.models.encoder import EncoderClassifier  # import torch only when needed
 
         return EncoderClassifier(cfg.encoder, seed=cfg.data.seed)
+    if cfg.llm is not None:
+        from ade.models.llm import LLMClassifier  # import openai only when needed
+
+        return LLMClassifier(cfg.llm)
+
     raise ValueError("No model section found in config.")
 
 
@@ -45,9 +50,6 @@ def train(cfg: Config) -> Path:
 
     model = build_model(cfg)
     model.fit(splits["train"], splits["val"])
-    model.save(run_dir)
-    if getattr(model, "history", None):
-        (run_dir / "train_history.json").write_text(json.dumps(model.history, indent=2))
 
     # Keep every sentence's probability
     probs = {}
@@ -58,6 +60,10 @@ def train(cfg: Config) -> Path:
         pd.DataFrame(
             {"id": df.id, "pmid": df.pmid, "label": df.label, "prob": probs[s], "pred": pred}
         ).to_parquet(run_dir / f"predictions_{s}.parquet", index=False)
+
+    model.save(run_dir)
+    if getattr(model, "history", None):
+        (run_dir / "train_history.json").write_text(json.dumps(model.history, indent=2))
 
     # Thresholds: the fixed one, and one chosen by looking at val ONLY
     thresholds = {"fixed": cfg.run.threshold}

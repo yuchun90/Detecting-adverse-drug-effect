@@ -21,6 +21,7 @@ ade = "ade.cli:main"
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
 encoder = ["torch>=2.2", "transformers>=4.48"]
+llm = ["openai>=1.40", "python-dotenv>=1.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

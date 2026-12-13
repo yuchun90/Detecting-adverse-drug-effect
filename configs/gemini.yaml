@@ -1,0 +1,14 @@
+# Zero-shot Gemini. Data settings come from base.yaml.
+inherit: base.yaml
+
+run:
+  name: gemini_3_6_flash
+  runs_dir: ../runs
+  tune_threshold: false      # an LLM answers 0 or 1 only
+
+llm:
+  model: gemini-3.6-flash
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  api_key_env: GEMINI_API_KEY
+  prompt_file: ../prompts/ade_zero_shot_v1.txt
+  reasoning_effort: low

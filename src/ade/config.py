@@ -48,6 +48,21 @@ class EncoderConfig(BaseModel):
     patience: int = Field(2, ge=1)
 
 
+class LLMConfig(BaseModel):
+    """Settings for a zero-shot LLM."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    base_url: str | None = None
+    api_key_env: str = "OPENAI_API_KEY"
+    prompt_file: Path = Path("../prompts/ade_zero_shot_v1.txt")
+    temperature: float | None = None
+    reasoning_effort: str | None = None
+    max_retries: int = Field(5, ge=0)
+    cache_path: Path = Path("../.cache/llm_cache.sqlite")
+
+
 class RunConfig(BaseModel):
     """One experiment: its name, where results go, and the decision threshold."""
 
@@ -69,6 +84,7 @@ class Config(BaseModel):
     run: RunConfig | None = None
     tfidf: TfidfConfig | None = None
     encoder: EncoderConfig | None = None
+    llm: LLMConfig | None = None
 
 
 def deep_merge(base: dict, override: dict) -> dict:
@@ -117,4 +133,8 @@ def load_config(path: str | Path, overrides: list[str] | None = None) -> Config:
     cfg.data.processed_dir = (base / cfg.data.processed_dir).resolve()
     if cfg.run is not None:
         cfg.run.runs_dir = (base / cfg.run.runs_dir).resolve()
+    if cfg.llm is not None:
+        cfg.llm.prompt_file = (base / cfg.llm.prompt_file).resolve()
+        cfg.llm.cache_path = (base / cfg.llm.cache_path).resolve()
+
     return cfg
