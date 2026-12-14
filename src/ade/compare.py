@@ -27,7 +27,7 @@ def compare(run_dirs: list[Path], threshold: str = "val_tuned") -> str:
     runs, skipped = [], []
     for d in sorted(run_dirs):
         r = load_run(d)
-        if r is None or threshold not in r["metrics"]["thresholds"]:
+        if r is None:
             skipped.append(d.name)
         else:
             runs.append(r)
@@ -36,11 +36,15 @@ def compare(run_dirs: list[Path], threshold: str = "val_tuned") -> str:
         "| run | threshold | precision (95% CI) | recall (95% CI) | F1 (95% CI) | FP | FN |",
         "|---|---|---|---|---|---|---|",
     ]
+
     for r in runs:
-        m = r["metrics"]["test"][threshold]
-        t = r["metrics"]["thresholds"][threshold]
+        # Runs without a tuned threshold (e.g. an LLM that answers 0/1) fall back to "fixed"
+        used = threshold if threshold in r["metrics"]["thresholds"] else "fixed"
+        m = r["metrics"]["test"][used]
+        t = r["metrics"]["thresholds"][used]
+        t_text = f"{t:.3f}" if used == threshold else f"{t:.3f} (fixed)"
         lines.append(
-            f"| {r['run']} | {t:.3f} | {_fmt(m, 'precision')} | {_fmt(m, 'recall')} "
+            f"| {r['run']} | {t_text} | {_fmt(m, 'precision')} | {_fmt(m, 'recall')} "
             f"| {_fmt(m, 'f1')} | {m['fp']} | {m['fn']} |"
         )
 
