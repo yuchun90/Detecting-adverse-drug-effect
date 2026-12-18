@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from ade.bundle import build_bundle, format_bundle
 from ade.calibration import calibrate, format_calibration
 from ade.compare import compare
 from ade.config import load_config
@@ -47,6 +48,15 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--bins", type=int, default=10, help="number of bins in the reliability table")
     k.add_argument("--out", type=Path, default=Path("reports/calibration"), help="output folder")
 
+    b = sub.add_parser("bundle", help="package model, temperature, threshold and triage bounds")
+    b.add_argument("run", type=Path, help="run folder, e.g. runs/..._pubmedbert")
+    b.add_argument(
+        "--calibration", type=Path, default=None, help="default: reports/calibration/<run>.json"
+    )
+    b.add_argument("--out", type=Path, default=None, help="default: bundles/<run>")
+    b.add_argument("--max-pos-rate-low", type=float, default=0.02)
+    b.add_argument("--min-precision-high", type=float, default=0.90)
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -71,6 +81,14 @@ def main(argv: list[str] | None = None) -> None:
         (args.out / f"{args.run.name}.json").write_text(json.dumps(result, indent=2))
         (args.out / f"{args.run.name}.md").write_text(text)
         print(text)
+        return
+
+    if args.command == "bundle":
+        cal = args.calibration or Path("reports/calibration") / f"{args.run.name}.json"
+        out = args.out or Path("bundles") / args.run.name
+        meta = build_bundle(args.run, cal, out, args.max_pos_rate_low, args.min_precision_high)
+        print(format_bundle(meta))
+        print(f"\n[bundle] {out}")
         return
 
     cfg = load_config(args.config, args.overrides)
