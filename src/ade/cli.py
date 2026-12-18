@@ -1,8 +1,10 @@
 """Command-line entry point: ade <command> <config> [--set key=value ...]"""
 
 import argparse
+import json
 from pathlib import Path
 
+from ade.calibration import calibrate, format_calibration
 from ade.compare import compare
 from ade.config import load_config
 from ade.pair import format_pair, pair
@@ -40,6 +42,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--reps", type=int, default=1000, help="number of bootstrap resamples")
     p.add_argument("--out", type=Path, default=None, help="default: reports/pair_<A>_vs_<B>.md")
 
+    k = sub.add_parser("calibrate", help="temperature scaling fitted on val, evaluated on test")
+    k.add_argument("run", type=Path, help="run folder, e.g. runs/..._pubmedbert")
+    k.add_argument("--bins", type=int, default=10, help="number of bins in the reliability table")
+    k.add_argument("--out", type=Path, default=Path("reports/calibration"), help="output folder")
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -54,6 +61,15 @@ def main(argv: list[str] | None = None) -> None:
         out = args.out or Path("reports") / f"pair_{args.run_a.name}_vs_{args.run_b.name}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text)
+        print(text)
+        return
+
+    if args.command == "calibrate":
+        result = calibrate(args.run, bins=args.bins)
+        text = format_calibration(result)
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / f"{args.run.name}.json").write_text(json.dumps(result, indent=2))
+        (args.out / f"{args.run.name}.md").write_text(text)
         print(text)
         return
 
