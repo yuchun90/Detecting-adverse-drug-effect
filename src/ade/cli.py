@@ -9,6 +9,7 @@ from ade.calibration import calibrate, format_calibration
 from ade.compare import compare
 from ade.config import load_config
 from ade.pair import format_pair, pair
+from ade.predict import Predictor
 from ade.prepare import prepare
 from ade.train import train
 
@@ -57,6 +58,11 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--max-pos-rate-low", type=float, default=0.02)
     b.add_argument("--min-precision-high", type=float, default=0.90)
 
+    q = sub.add_parser("predict", help="classify new sentences with a deployment bundle")
+    q.add_argument("bundle", type=Path, help="bundle folder, e.g. bundles/..._pubmedbert")
+    q.add_argument("sentences", nargs="*", help="sentences to classify (one or more)")
+    q.add_argument("--file", type=Path, help="text file, one sentence per line")
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -89,6 +95,16 @@ def main(argv: list[str] | None = None) -> None:
         meta = build_bundle(args.run, cal, out, args.max_pos_rate_low, args.min_precision_high)
         print(format_bundle(meta))
         print(f"\n[bundle] {out}")
+        return
+
+    if args.command == "predict":
+        texts = list(args.sentences)
+        if args.file:
+            texts += [line.strip() for line in args.file.read_text().splitlines() if line.strip()]
+        if not texts:
+            parser.error("give at least one sentence, or --file")
+        for r in Predictor(args.bundle).predict(texts):
+            print(json.dumps(r, ensure_ascii=False))
         return
 
     cfg = load_config(args.config, args.overrides)
