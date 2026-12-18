@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ade.compare import compare
 from ade.config import load_config
+from ade.pair import format_pair, pair
 from ade.prepare import prepare
 from ade.train import train
 
@@ -33,6 +34,12 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--threshold", choices=["fixed", "val_tuned"], default="val_tuned")
     c.add_argument("--out", type=Path, default=Path("reports/results.md"))
 
+    p = sub.add_parser("pair", help="paired comparison of two runs (paired bootstrap)")
+    p.add_argument("run_a", type=Path, help="A: put the tunable model here, e.g. PubMedBERT")
+    p.add_argument("run_b", type=Path, help="B: e.g. Gemini")
+    p.add_argument("--reps", type=int, default=1000, help="number of bootstrap resamples")
+    p.add_argument("--out", type=Path, default=None, help="default: reports/pair_<A>_vs_<B>.md")
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -40,6 +47,14 @@ def main(argv: list[str] | None = None) -> None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(table)
         print(table)
+        return
+
+    if args.command == "pair":
+        text = format_pair(pair(args.run_a, args.run_b, reps=args.reps))
+        out = args.out or Path("reports") / f"pair_{args.run_a.name}_vs_{args.run_b.name}.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text)
+        print(text)
         return
 
     cfg = load_config(args.config, args.overrides)

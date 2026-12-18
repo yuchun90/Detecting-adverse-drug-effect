@@ -63,6 +63,45 @@ def bootstrap_ci(
     return {k: [float(np.percentile(v, lo)), float(np.percentile(v, hi))] for k, v in draws.items()}
 
 
+def paired_bootstrap(
+    y_true,
+    pred_a,
+    pred_b,
+    groups,
+    metric: str = "f1",
+    reps: int = 1000,
+    seed: int = 0,
+    alpha: float = 0.05,
+) -> dict:
+    """Compare A and B on the SAME resampled clusters; record the difference A - B."""
+    y_true = np.asarray(y_true).astype(int)
+    pred_a = np.asarray(pred_a).astype(int)
+    pred_b = np.asarray(pred_b).astype(int)
+    clusters = _cluster_indices(groups)
+    rng = np.random.default_rng(seed)
+
+    diffs = []
+    for _ in range(reps):
+        picked = rng.integers(0, len(clusters), size=len(clusters))
+        idx = np.concatenate([clusters[i] for i in picked])
+        a = classification_metrics(y_true[idx], pred_a[idx])[metric]
+        b = classification_metrics(y_true[idx], pred_b[idx])[metric]
+        diffs.append(a - b)
+    diffs = np.array(diffs)
+
+    observed = (
+        classification_metrics(y_true, pred_a)[metric]
+        - classification_metrics(y_true, pred_b)[metric]
+    )
+    lo, hi = 100 * alpha / 2, 100 * (1 - alpha / 2)
+    return {
+        "metric": metric,
+        "diff": float(observed),
+        "ci": [float(np.percentile(diffs, lo)), float(np.percentile(diffs, hi))],
+        "share_a_better": float((diffs > 0).mean()),
+    }
+
+
 def best_f1_threshold(y_true, prob) -> float:
     """Find the threshold with the highest F1 on the given data. Use it on val only."""
     y_true = np.asarray(y_true).astype(int)
@@ -73,3 +112,13 @@ def best_f1_threshold(y_true, prob) -> float:
         if f1 > best_f1:
             best_t, best_f1 = float(t), f1
     return best_t
+
+
+def threshold_for_recall(y_true, prob, target: float) -> float:
+    """Find the highest threshold whose recall reaches target on the given data. Val only."""
+    y_true = np.asarray(y_true).astype(int)
+    prob = np.asarray(prob)
+    for t in sorted(np.unique(np.round(prob, 3)), reverse=True):
+        if classification_metrics(y_true, (prob >= t).astype(int))["recall"] >= target:
+            return float(t)
+    return 0.0
