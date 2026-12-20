@@ -22,6 +22,7 @@ ade = "ade.cli:main"
 dev = ["pytest>=8", "ruff>=0.5"]
 encoder = ["torch>=2.2", "transformers>=4.48"]
 llm = ["openai>=1.40", "python-dotenv>=1.0"]
+serve = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

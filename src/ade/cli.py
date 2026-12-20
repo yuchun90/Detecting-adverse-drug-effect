@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from ade.bundle import build_bundle, format_bundle
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> None:
     q.add_argument("sentences", nargs="*", help="sentences to classify (one or more)")
     q.add_argument("--file", type=Path, help="text file, one sentence per line")
 
+    s = sub.add_parser("serve", help="start the API service")
+    s.add_argument("bundle", type=Path, help="bundle folder")
+    s.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 inside Docker")
+    s.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -105,6 +111,13 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("give at least one sentence, or --file")
         for r in Predictor(args.bundle).predict(texts):
             print(json.dumps(r, ensure_ascii=False))
+        return
+
+    if args.command == "serve":
+        import uvicorn
+
+        os.environ["ADE_BUNDLE"] = str(args.bundle)
+        uvicorn.run("ade.api:app", host=args.host, port=args.port)
         return
 
     cfg = load_config(args.config, args.overrides)
