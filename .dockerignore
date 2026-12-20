@@ -1,0 +1,12 @@
+.venv
+.git
+.cache
+.env
+data
+runs
+logs
+reports
+**/__pycache__
+*.egg-info
+bundles/*
+!bundles/pubmedbert_v1
